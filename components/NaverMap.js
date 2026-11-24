@@ -3,7 +3,7 @@
 import Script from 'next/script';
 import { useCallback, useEffect, useRef } from 'react';
 import { createInfoWindowContent } from '../lib/infoWindow';
-import { centerWithBottomInset, clusterPoints } from '../lib/mapGeometry';
+import { clusterPoints } from '../lib/mapGeometry';
 
 const DEFAULT_CENTER = { lat: 37.5519, lng: 126.9918 };
 const DEFAULT_ZOOM = 12;
@@ -79,7 +79,7 @@ function setPinActive(el, active) {
  * 스팟 마커를 그리는 네이버 지도.
  * - spots: 지도에 표시할 스팟(필터 적용 후)
  * - activeSpot: 선택된 스팟. 해당 마커를 강조하고 클러스터에서 빼서 항상 보이게 한다.
- * - focusRequest: 바뀔 때마다 activeSpot으로 이동하고 정보창을 연다(하단 카드 높이만큼 위로 오프셋).
+ * - focusRequest: 바뀔 때마다 activeSpot을 지도 정중앙으로 옮기고 정보창을 연다.
  * - onSelectSpot(spot): 마커 클릭 시 호출
  */
 export default function NaverMap({ sdkStatus, spots, activeSpot, focusRequest, onSelectSpot }) {
@@ -236,11 +236,8 @@ export default function NaverMap({ sdkStatus, spots, activeSpot, focusRequest, o
         map.fitBounds(bounds, getPadding());
       } else if (entries.size === 1) {
         const [only] = entries.values();
-        const center = centerWithBottomInset(
-          only.position.lat(), only.position.lng(), SINGLE_SPOT_ZOOM, getPadding().bottom
-        );
         map.setZoom(SINGLE_SPOT_ZOOM);
-        map.setCenter(new maps.LatLng(center.lat, center.lng));
+        map.setCenter(only.position);
       }
       updateClusters();
     }
@@ -290,10 +287,8 @@ export default function NaverMap({ sdkStatus, spots, activeSpot, focusRequest, o
     const found = entriesRef.current.get(activeSpot.id);
     if (!found) return;
 
-    const center = centerWithBottomInset(
-      found.position.lat(), found.position.lng(), map.getZoom(), getPadding().bottom
-    );
-    map.panTo(new maps.LatLng(center.lat, center.lng));
+    // 선택한 마커는 지도 정중앙에 둔다 (하단 카드는 지도 아래쪽에 있어 가리지 않는다)
+    map.panTo(found.position);
     if (infoWindowRef.current) {
       infoWindowRef.current.setContent(createInfoWindowContent(activeSpot));
       infoWindowRef.current.open(map, found.marker);
