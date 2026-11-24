@@ -25,6 +25,7 @@ export default function TreeMapPage() {
   const [activeSpot, setActiveSpot] = useState(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const [sdkStatus, setSdkStatus] = useState('loading');
+  const [spotPositions, setSpotPositions] = useState({});
 
   // Supabase에서 승인된 트리 스팟 불러오기
   useEffect(() => {
@@ -55,6 +56,11 @@ export default function TreeMapPage() {
     setFocusRequest((n) => n + 1);
   }, []);
 
+  // 지도가 좌표로 바꾼 결과를 모아 둔다(필터로 숨겨진 스팟도 길찾기에 쓸 수 있게 누적)
+  const handlePositionsChange = useCallback((positions) => {
+    setSpotPositions((current) => ({ ...current, ...positions }));
+  }, []);
+
   return (
     <div className="flex flex-col h-screen overflow-hidden">
       <NaverMapsScript clientId={naverClientId} onStatusChange={setSdkStatus} />
@@ -82,8 +88,16 @@ export default function TreeMapPage() {
             activeSpot={activeSpot}
             focusRequest={focusRequest}
             onSelectSpot={selectSpot}
+            onPositionsChange={handlePositionsChange}
           />
-          {activeSpot && <SpotDetailCard spot={activeSpot} onEatpl={openEatpl} />}
+          {activeSpot && (
+            <SpotDetailCard
+              key={activeSpot.id}
+              spot={activeSpot}
+              position={spotPositions[activeSpot.id]}
+              onOpenStore={openEatpl}
+            />
+          )}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-4 bg-gradient-to-t from-black/25 to-transparent md:inset-y-0 md:left-auto md:right-0 md:h-auto md:w-4 md:bg-gradient-to-l"

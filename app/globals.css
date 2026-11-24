@@ -27,8 +27,15 @@
   --color-primary: #8E2430;      /* 주 버튼 */
   --color-text-on-dark: #FFF8EC;
 
+  --color-badge: #F3E3C3;        /* 전시 기간 배지 배경 */
+  --color-badge-text: #7A1E28;   /* 전시 기간 배지 글자 */
+  --color-ink: #2A1A1C;          /* 크림(surface) 위 본문 */
+  --color-ink-muted: #6E5F58;    /* 크림(surface) 위 보조 글자 (5.8:1) */
+
   --radius-card: 14px;
   --radius-sheet: 20px;
+
+  --shadow-sheet: 0 12px 32px rgba(40, 10, 15, 0.18);  /* 하단 상세 카드 */
 
   /* 현재 화면이 쓰는 기존 값 (이후 Phase에서 위 브랜드 토큰으로 교체) */
   --color-pine: #1b3b2b;
@@ -39,7 +46,6 @@
   --color-gold-deep: #b28c4e;
   --color-page: #f8f6f0;
   --color-line: #d6d3d1;          /* 정보창 테두리 */
-  --color-text-muted: #57534e;    /* 정보창 주소 */
 
   --shadow-spot-card: 0 3px 10px rgba(43, 33, 21, 0.24);
   --shadow-info-window: 0 2px 8px rgba(0, 0, 0, 0.18);
@@ -50,6 +56,7 @@
   --size-map-pin: 42px;
   --size-cluster: 40px;
   --size-sleigh: 96px;
+  --size-sheet-max: 640px;       /* 하단 상세 카드 최대 폭 */
 }
 
 /* 지도 여백: fitBounds와 스팟 이동 시 하단 상세 카드에 마커가 가리지 않게 한다 (components/NaverMap.js가 읽음) */
@@ -148,8 +155,7 @@ body {
 /* 지도 정보창(말풍선) — lib/infoWindow.js 가 만드는 DOM */
 .info-window {
   position: relative;
-  padding: 10px 14px;
-  min-width: 190px;
+  padding: 6px 10px;
   font-family: var(--font-sans);
   background: #fff;
   border: 1px solid var(--color-line);
@@ -179,13 +185,10 @@ body {
 }
 .info-window__name {
   font-weight: 700;
-  font-size: 14px;
-  color: var(--color-pine);
-}
-.info-window__address {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  margin-top: 3px;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  color: var(--color-header);
 }
 
 /* 지도 마커 — components/NaverMap.js 가 만드는 DOM */

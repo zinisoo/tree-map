@@ -81,8 +81,9 @@ function setPinActive(el, active) {
  * - activeSpot: 선택된 스팟. 해당 마커를 강조하고 클러스터에서 빼서 항상 보이게 한다.
  * - focusRequest: 바뀔 때마다 activeSpot을 지도 정중앙으로 옮기고 정보창을 연다.
  * - onSelectSpot(spot): 마커 클릭 시 호출
+ * - onPositionsChange({ [spotId]: {lat, lng} }): 주소를 좌표로 바꾼 결과 (길찾기 링크용)
  */
-export default function NaverMap({ sdkStatus, spots, activeSpot, focusRequest, onSelectSpot }) {
+export default function NaverMap({ sdkStatus, spots, activeSpot, focusRequest, onSelectSpot, onPositionsChange }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const infoWindowRef = useRef(null);
@@ -92,10 +93,12 @@ export default function NaverMap({ sdkStatus, spots, activeSpot, focusRequest, o
   const activeIdRef = useRef(null);
   const geocodeCacheRef = useRef(new Map());
   const onSelectRef = useRef(onSelectSpot);
+  const onPositionsRef = useRef(onPositionsChange);
 
   useEffect(() => {
     onSelectRef.current = onSelectSpot;
-  }, [onSelectSpot]);
+    onPositionsRef.current = onPositionsChange;
+  }, [onSelectSpot, onPositionsChange]);
 
   /** 하단 카드에 가리지 않도록 쓰는 지도 여백 */
   const getPadding = useCallback(() => {
@@ -231,6 +234,9 @@ export default function NaverMap({ sdkStatus, spots, activeSpot, focusRequest, o
         }
       }
       entriesRef.current = entries;
+      onPositionsRef.current?.(Object.fromEntries(
+        [...entries.values()].map(({ spot, position }) => [spot.id, { lat: position.lat(), lng: position.lng() }])
+      ));
 
       if (entries.size > 1) {
         map.fitBounds(bounds, getPadding());
