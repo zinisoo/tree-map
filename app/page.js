@@ -92,7 +92,12 @@ export default function TreeMapPage() {
         zoom: 12,
         ...(styleId ? { gl: true, customStyleId: styleId } : {}),
       });
-      infoWindowRef.current = new maps.InfoWindow({ zIndex: 10 });
+      infoWindowRef.current = new maps.InfoWindow({
+        zIndex: 10,
+        borderWidth: 0,
+        backgroundColor: 'transparent',
+        disableAnchor: true,
+      });
     }
 
     const map = mapInstanceRef.current;
@@ -177,14 +182,20 @@ export default function TreeMapPage() {
 
     if (marker && infoWindowRef.current) {
       const content = document.createElement('div');
-      content.style.cssText = 'padding:10px 14px;min-width:190px;font-family:sans-serif';
+      content.style.cssText = 'position:relative;padding:10px 14px;min-width:190px;font-family:sans-serif;background:#fff;border:1px solid #d6d3d1;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.18);margin-bottom:10px';
+      const hat = document.createElement('img');
+      hat.src = '/santa-hat.png';
+      hat.alt = '';
+      hat.style.cssText = 'position:absolute;right:-14px;top:-20px;width:40px;transform:rotate(25deg);pointer-events:none;user-select:none';
+      const arrow = document.createElement('div');
+      arrow.style.cssText = 'position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:#fff;border-right:1px solid #d6d3d1;border-bottom:1px solid #d6d3d1;transform:translateX(-50%) rotate(45deg)';
       const name = document.createElement('div');
       name.style.cssText = 'font-weight:700;font-size:14px;color:#1b3b2b';
       name.textContent = spot.name ?? '';
       const address = document.createElement('div');
       address.style.cssText = 'font-size:11px;color:#57534e;margin-top:3px';
       address.textContent = spot.address ?? '';
-      content.append(name, address);
+      content.append(name, address, arrow, hat);
       infoWindowRef.current.setContent(content);
 
       infoWindowRef.current.open(map, marker);
@@ -223,8 +234,68 @@ export default function TreeMapPage() {
       )}
 
       {/* 상단 다크 그린 헤더 */}
-      <header className="bg-[#1b3b2b] text-[#f4efe6] px-4 py-3 shadow-md z-20 shrink-0">
-        <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <header className="relative overflow-hidden bg-[#1b3b2b] text-[#f4efe6] px-4 py-3 shadow-md z-20 shrink-0">
+        <div
+          aria-hidden="true"
+          style={{ position: 'absolute', inset: 0, zIndex: 0, overflow: 'hidden', pointerEvents: 'none' }}
+        >
+          <span
+            className="tree-map-sleigh"
+            style={{ position: 'absolute', top: '50%', width: 96 }}
+          >
+            <img src="/santa-sleigh.png" alt="" className="sleigh-frame-one" />
+            <img src="/santa-sleigh-2.png" alt="" className="sleigh-frame-two" />
+          </span>
+
+          <style>{`
+            .tree-map-sleigh {
+              left: 100%;
+              animation: tree-map-fly 40s linear infinite;
+            }
+
+            @keyframes tree-map-fly {
+              0% { left: 100%; transform: translateY(-50%); }
+              22.5% { left: 50%; transform: translateY(calc(-50% - 3px)); }
+              45%, 100% { left: -96px; transform: translateY(-50%); }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+              .tree-map-sleigh {
+                animation: none;
+                left: auto;
+                right: 8px;
+                transform: translateY(-50%);
+              }
+            }
+            .sleigh-frame-one,
+            .sleigh-frame-two {
+              display: block;
+              width: 100%;
+            }
+
+            .sleigh-frame-two {
+              position: absolute;
+              inset: 0;
+              opacity: 0;
+            }
+
+            @media (prefers-reduced-motion: no-preference) {
+              .sleigh-frame-one {
+                animation: sleigh-step 0.36s step-end infinite;
+              }
+
+              .sleigh-frame-two {
+                animation: sleigh-step 0.36s step-end infinite reverse;
+              }
+            }
+
+            @keyframes sleigh-step {
+              0% { opacity: 1; }
+              50%, 100% { opacity: 0; }
+            }
+          `}</style>
+        </div>
+        <div className="relative z-10 max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
           {/* 로고 */}
           <h1
             className="shrink-0 text-2xl font-normal text-[#e6d5b8]"
@@ -278,11 +349,6 @@ export default function TreeMapPage() {
 
             return (
               <aside className="absolute inset-x-3 bottom-8 z-20 mx-auto flex max-w-xl gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-stone-900 shadow-lg sm:p-4">                
-                <img
-                  src="/santa-hat.png"
-                  alt=""
-                  className="pointer-events-none absolute -right-4 -top-6 z-10 w-12 rotate-[25deg] select-none sm:-right-5 sm:-top-7 sm:w-14"
-                />
                 {activeSpot.image_url && (
                   <img
                     src={activeSpot.image_url}
@@ -329,7 +395,8 @@ export default function TreeMapPage() {
 
         {/* 오른쪽(PC) / 하단(모바일): 트리 사진 큐레이션 그리드 */}
         <section
-          className="tree-scroll flex-1 h-[58vh] md:h-full md:min-w-0 overflow-y-auto p-4 md:p-5 bg-[#fffbe8] shadow-[inset_0_8px_12px_-9px_rgba(0,0,0,0.45)] md:shadow-[inset_10px_0_14px_-10px_rgba(0,0,0,0.45)]"
+          className="tree-scroll flex-1 h-[58vh] md:h-full md:min-w-0 overflow-y-auto p-4 md:p-5 bg-cover bg-center shadow-[inset_0_8px_12px_-9px_rgba(0,0,0,0.45)] md:shadow-[inset_10px_0_14px_-10px_rgba(0,0,0,0.45)]"
+          style={{ backgroundImage: "url('/red_bg.png')" }}
         >
           <input
             type="search"
@@ -341,9 +408,9 @@ export default function TreeMapPage() {
           />
 
           <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold text-stone-600">
-              엄선된 크리스마스 트리 스팟 <span className="text-[#1b3b2b] font-bold">{filteredSpots.length}곳</span>
-              <span className="hidden sm:inline text-stone-400 ml-2">· 사진을 누르면 지도에 표시됩니다</span>
+            <p className="text-xs font-semibold text-[#f4efe6]">
+              엄선된 크리스마스 트리 스팟 <span className="text-[#e6d5b8] font-bold">{filteredSpots.length}곳</span>
+              <span className="hidden sm:inline text-[#f4efe6]/70 ml-2">· 사진을 누르면 지도에 표시됩니다</span>
             </p>
           </div>
 
@@ -354,7 +421,7 @@ export default function TreeMapPage() {
               ))}
             </div>
           ) : filteredSpots.length === 0 ? (
-            <div className="h-60 flex flex-col items-center justify-center text-stone-500 text-sm">
+            <div className="h-60 flex flex-col items-center justify-center text-[#f4efe6]/80 text-sm">
               조건에 맞는 트리 스팟이 없습니다.
             </div>
           ) : (

@@ -57,3 +57,37 @@ body {
     scrollbar-color: rgba(27, 59, 43, 0.25) transparent;
   }
 }
+
+.santa-flight {
+  position: relative;
+  height: 40px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.santa-sleigh {
+  position: absolute;
+  top: 5px;
+  left: 100%;
+  width: 96px;
+  height: auto;
+  max-width: none;
+  image-rendering: pixelated;
+  animation: santa-cross 28s linear infinite;
+}
+
+@keyframes santa-cross {
+  0%   { left: 100%; transform: translateY(0); }
+  7%   { left: 75%;  transform: translateY(-4px); }
+  14%  { left: 50%;  transform: translateY(2px); }
+  21%  { left: 25%;  transform: translateY(-4px); }
+  28.57%, 100% { left: -100px; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .santa-sleigh {
+    animation: none;
+    left: auto;
+    right: 8px;
+  }
+}
