@@ -1,480 +1,105 @@
 'use client';
 
-import Script from 'next/script';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Header from '../components/Header';
+import NaverMap, { NaverMapsScript } from '../components/NaverMap';
+import SpotDetailCard from '../components/SpotDetailCard';
+import SpotPanel from '../components/SpotPanel';
+import {
+  ALL,
+  fetchApprovedSpots,
+  filterSpots,
+  getCityOptions,
+  getDistrictOptions,
+  openEatpl,
+} from '../lib/spots';
+
+const naverClientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
 
 export default function TreeMapPage() {
   const [spots, setSpots] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCity, setSelectedCity] = useState('전체');
-  const [selectedDistrict, setSelectedDistrict] = useState('전체');
+  const [selectedCity, setSelectedCity] = useState(ALL);
+  const [selectedDistrict, setSelectedDistrict] = useState(ALL);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSpot, setActiveSpot] = useState(null);
-
-  const naverClientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
+  const [focusRequest, setFocusRequest] = useState(0);
   const [sdkStatus, setSdkStatus] = useState('loading');
-  const geocodeCacheRef = useRef(new Map());
-  const mapContainerRef = useRef(null);
-  const mapInstanceRef = useRef(null);
-  const markersRef = useRef([]);
-  const infoWindowRef = useRef(null);
 
-  // 시(city)와 구(district)를 합쳐서 지역 라벨로 반환
-  function formatRegion(spot) {
-    return [spot.city, spot.district].filter(Boolean).join(' ');
-  }
-
-  // 1. Supabase에서 승인된 트리 스팟 불러오기
+  // Supabase에서 승인된 트리 스팟 불러오기
   useEffect(() => {
-    async function fetchSpots() {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('tree_spots')
-        .select('*')
-        .eq('is_approved', true)
-        .order('id', { ascending: false });
-
-      if (!error && data) {
-        setSpots(data);
-      }
+    let active = true;
+    fetchApprovedSpots().then((data) => {
+      if (!active) return;
+      setSpots(data);
       setLoading(false);
-    }
-    fetchSpots();
+    });
+    return () => { active = false; };
   }, []);
 
-  // DB 데이터에서 중복 없는 시(city) 목록 추출
-  const cityOptions = ['전체', ...Array.from(new Set(spots.map((s) => s.city).filter(Boolean)))];
+  const cityOptions = useMemo(() => getCityOptions(spots), [spots]);
+  const districtOptions = useMemo(() => getDistrictOptions(spots, selectedCity), [spots, selectedCity]);
+  const filteredSpots = useMemo(
+    () => filterSpots(spots, { city: selectedCity, district: selectedDistrict, query: searchQuery }),
+    [spots, selectedCity, selectedDistrict, searchQuery]
+  );
 
-  // 선택된 시(selectedCity)에 속하는 중복 없는 구(district) 목록 추출
-  const districtOptions = [
-    '전체',
-    ...Array.from(
-      new Set(
-        spots
-          .filter((s) => selectedCity === '전체' || s.city === selectedCity)
-          .map((s) => s.district)
-          .filter(Boolean)
-      )
-    ),
-  ];
-
-  function handleCityChange(newCity) {
-    setSelectedCity(newCity);
-    setSelectedDistrict('전체');
+  function handleCityChange(city) {
+    setSelectedCity(city);
+    setSelectedDistrict(ALL);
   }
 
-  // 2. 지역(시/구) + 검색어 필터 적용
-  const filteredSpots = useMemo(() => spots.filter((spot) => {
-    const matchesCity = selectedCity === '전체' || spot.city === selectedCity;
-    const matchesDistrict = selectedDistrict === '전체' || spot.district === selectedDistrict;
-
-    const q = searchQuery.trim().toLowerCase();
-    const matchesQuery =
-      !q ||
-      spot.name?.toLowerCase().includes(q) ||
-      spot.address?.toLowerCase().includes(q) ||
-      spot.city?.toLowerCase().includes(q) ||
-      spot.district?.toLowerCase().includes(q);
-
-    return matchesCity && matchesDistrict && matchesQuery;
-  }), [spots, selectedCity, selectedDistrict, searchQuery]);
-
-  useEffect(() => {
-    if (sdkStatus !== 'ready' || !mapContainerRef.current) return;
-    const maps = window.naver?.maps;
-    if (!maps?.Map) return;
-
-    if (!mapInstanceRef.current) {
-      const styleId = process.env.NEXT_PUBLIC_NAVER_MAP_STYLE_ID;
-      mapInstanceRef.current = new maps.Map(mapContainerRef.current, {
-        center: new maps.LatLng(37.5519, 126.9918),
-        zoom: 12,
-        ...(styleId ? { gl: true, customStyleId: styleId } : {}),
-      });
-      infoWindowRef.current = new maps.InfoWindow({
-        zIndex: 10,
-        borderWidth: 0,
-        backgroundColor: 'transparent',
-        disableAnchor: true,
-      });
-    }
-
-    const map = mapInstanceRef.current;
-    let cancelled = false;
-    const markers = [];
-    const bounds = new maps.LatLngBounds();
-    const icon = {
-      url: '/tree-pin.png',
-      size: new maps.Size(42, 42),
-      scaledSize: new maps.Size(42, 42),
-      anchor: new maps.Point(21, 42),
-    };
-
-    async function showSpots() {
-      const results = await Promise.all(filteredSpots.map(async (spot) => {
-        const address = spot.address?.trim();
-        if (!address || !maps.Service) return null;
-        const cache = geocodeCacheRef.current;
-        if (!cache.has(address)) {
-          const request = new Promise((resolve) => {
-            maps.Service.geocode({ query: address }, (status, result) => {
-              const match = result?.v2?.addresses?.[0];
-              const lat = Number(match?.y);
-              const lng = Number(match?.x);
-              resolve(status === maps.Service.Status.OK && Number.isFinite(lat) && Number.isFinite(lng)
-                ? new maps.LatLng(lat, lng)
-                : null);
-            });
-          });
-          cache.set(address, request);
-          request.then((position) => { if (!position) cache.delete(address); });
-        }
-        const position = await cache.get(address);
-        return position ? { spot, position } : null;
-      }));
-
-      if (cancelled) return;
-      for (const result of results) {
-        if (!result) continue;
-        const { spot, position } = result;
-        const marker = new maps.Marker({ map, position, icon, title: spot.name });
-        const listener = maps.Event.addListener(marker, 'click', () => {
-          focusSpotOnMap(spot, position, marker);
-        });
-        bounds.extend(position);
-        markers.push({ spotId: spot.id, marker, position, listener });
-      }
-      markersRef.current = markers;
-      if (markers.length > 1) map.fitBounds(bounds);
-      else if (markers.length === 1) {
-        map.setCenter(markers[0].position);
-        map.setZoom(15);
-      }
-    }
-
-    showSpots();
-    return () => {
-      cancelled = true;
-      for (const { marker, listener } of markers) {
-        maps.Event.removeListener(listener);
-        marker.setMap(null);
-      }
-      markersRef.current = [];
-      infoWindowRef.current?.close();
-    };
-  }, [sdkStatus, filteredSpots]);
-
-
-
-  function focusSpotOnMap(spot, customPos, customMarker) {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-
-    const found = markersRef.current.find((m) => m.spotId === spot.id);
-    const pos = customPos || found?.position;
-    const marker = customMarker || found?.marker;
-
-    if (!pos) return;
-
+  // 카드 클릭 / 마커 클릭 → 선택 + 지도 이동
+  const selectSpot = useCallback((spot) => {
     setActiveSpot(spot);
-    map.panTo(pos);
-
-    if (marker && infoWindowRef.current) {
-      const content = document.createElement('div');
-      content.style.cssText = 'position:relative;padding:10px 14px;min-width:190px;font-family:sans-serif;background:#fff;border:1px solid #d6d3d1;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.18);margin-bottom:10px';
-      const hat = document.createElement('img');
-      hat.src = '/santa-hat.png';
-      hat.alt = '';
-      hat.style.cssText = 'position:absolute;right:-14px;top:-20px;width:40px;transform:rotate(25deg);pointer-events:none;user-select:none';
-      const arrow = document.createElement('div');
-      arrow.style.cssText = 'position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:#fff;border-right:1px solid #d6d3d1;border-bottom:1px solid #d6d3d1;transform:translateX(-50%) rotate(45deg)';
-      const name = document.createElement('div');
-      name.style.cssText = 'font-weight:700;font-size:14px;color:#1b3b2b';
-      name.textContent = spot.name ?? '';
-      const address = document.createElement('div');
-      address.style.cssText = 'font-size:11px;color:#57534e;margin-top:3px';
-      address.textContent = spot.address ?? '';
-      content.append(name, address, arrow, hat);
-      infoWindowRef.current.setContent(content);
-
-      infoWindowRef.current.open(map, marker);
-    }
-  }
-
-  function handleCardClick(spot) {
-    focusSpotOnMap(spot);
-  }
-
-  async function handleEatplClick(spot) {
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    supabase
-      .from('eatpl_clicks')
-      .insert([{ spot_id: spot.id, device_type: isMobile ? 'mobile' : 'pc' }])
-      .then(() => {});
-
-    window.open(spot.eatpl_url || 'https://web.paybooc.ai', '_blank', 'noopener,noreferrer');
-  }
+    setFocusRequest((n) => n + 1);
+  }, []);
 
   return (
     <div className="flex flex-col h-screen overflow-hidden">
-      {naverClientId && (
-        <Script
-          id="naver-maps-sdk"
-          src={`https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(naverClientId)}&submodules=gl,geocoder`}
-          strategy="afterInteractive"
-          onReady={() => setSdkStatus(window.naver?.maps?.Map ? 'ready' : 'error')}
-          onError={() => setSdkStatus('error')}
-        />
-      )}
+      <NaverMapsScript clientId={naverClientId} onStatusChange={setSdkStatus} />
       {(!naverClientId || sdkStatus === 'error') && (
         <p role="status" className="bg-amber-100 px-4 py-2 text-sm text-stone-900">
           네이버 지도를 불러오지 못했어요. Client ID와 등록된 웹 주소를 확인해 주세요.
         </p>
       )}
 
-      {/* 상단 다크 그린 헤더 */}
-      <header className="relative overflow-hidden bg-[#1b3b2b] text-[#f4efe6] px-4 py-3 shadow-md z-20 shrink-0">
-        <div
-          aria-hidden="true"
-          style={{ position: 'absolute', inset: 0, zIndex: 0, overflow: 'hidden', pointerEvents: 'none' }}
-        >
-          <span
-            className="tree-map-sleigh"
-            style={{ position: 'absolute', top: '50%', width: 96 }}
-          >
-            <img src="/santa-sleigh.png" alt="" className="sleigh-frame-one" />
-            <img src="/santa-sleigh-2.png" alt="" className="sleigh-frame-two" />
-          </span>
+      <Header
+        cityOptions={cityOptions}
+        districtOptions={districtOptions}
+        selectedCity={selectedCity}
+        selectedDistrict={selectedDistrict}
+        onCityChange={handleCityChange}
+        onDistrictChange={setSelectedDistrict}
+      />
 
-          <style>{`
-            .tree-map-sleigh {
-              left: 100%;
-              animation: tree-map-fly 40s linear infinite;
-            }
-
-            @keyframes tree-map-fly {
-              0% { left: 100%; transform: translateY(-50%); }
-              22.5% { left: 50%; transform: translateY(calc(-50% - 3px)); }
-              45%, 100% { left: -96px; transform: translateY(-50%); }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-              .tree-map-sleigh {
-                animation: none;
-                left: auto;
-                right: 8px;
-                transform: translateY(-50%);
-              }
-            }
-            .sleigh-frame-one,
-            .sleigh-frame-two {
-              display: block;
-              width: 100%;
-            }
-
-            .sleigh-frame-two {
-              position: absolute;
-              inset: 0;
-              opacity: 0;
-            }
-
-            @media (prefers-reduced-motion: no-preference) {
-              .sleigh-frame-one {
-                animation: sleigh-step 0.36s step-end infinite;
-              }
-
-              .sleigh-frame-two {
-                animation: sleigh-step 0.36s step-end infinite reverse;
-              }
-            }
-
-            @keyframes sleigh-step {
-              0% { opacity: 1; }
-              50%, 100% { opacity: 0; }
-            }
-          `}</style>
-        </div>
-        <div className="relative z-10 max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          {/* 로고 */}
-          <h1
-            className="shrink-0 text-2xl font-normal text-[#e6d5b8]"
-            style={{ fontFamily: '"Cloud Sofa", sans-serif' }}
-          >
-            TREE MAP
-          </h1>
-          {/* 시 / 구 드롭다운 + 검색창 영역 */}
-          <div className="ml-auto flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
-            <select
-              value={selectedCity}
-              onChange={(e) => handleCityChange(e.target.value)}
-              aria-label="시/도 선택"
-              className="px-3.5 py-2 rounded-full bg-[#264e3a] text-[#f4efe6] border border-[#c8a96e]/40 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#c8a96e] cursor-pointer"
-            >
-              {cityOptions.map((city) => (
-                <option key={city} value={city} className="bg-[#1b3b2b] text-[#f4efe6]">
-                  {city === '전체' ? '전체 시/도' : city}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={selectedDistrict}
-              onChange={(e) => setSelectedDistrict(e.target.value)}
-              aria-label="구/군 선택"
-              className="px-3.5 py-2 rounded-full bg-[#264e3a] text-[#f4efe6] border border-[#c8a96e]/40 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#c8a96e] cursor-pointer"
-            >
-              {districtOptions.map((district) => (
-                <option key={district} value={district} className="bg-[#1b3b2b] text-[#f4efe6]">
-                  {district === '전체' ? '전체 구/군' : district}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </header>
-
-      {/* 메인 반응형 컨텐츠 영역 */}
       <main className="flex-1 flex flex-col md:flex-row-reverse overflow-hidden">
-        {/* 왼쪽(PC) / 상단(모바일): 카카오 지도 영역 */}
+        {/* 오른쪽(PC) / 상단(모바일): 네이버 지도 */}
         <section className="relative w-full h-[42vh] md:h-full md:w-3/5 border-b md:border-b-0 md:border-r border-stone-300 shrink-0">
-          <div ref={mapContainerRef} className="w-full h-full" />
-
-          {activeSpot && (() => {
-            const city = activeSpot.city?.trim().replace(/특별자치시$|특별시$|광역시$/, '');
-            const district = activeSpot.district?.trim();
-            const location = [city, district].filter(Boolean).join(' ');
-            const params = new URLSearchParams({ location, keyword: '동네' });
-            const nearbyUrl = `https://web.paybooc.ai/place/eatpl-home/search?${params}`;
-
-            return (
-              <aside className="absolute inset-x-3 bottom-8 z-20 mx-auto flex max-w-xl gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-stone-900 shadow-lg sm:p-4">                
-                {activeSpot.image_url && (
-                  <img
-                    src={activeSpot.image_url}
-                    alt={`${activeSpot.name} 트리 사진`}
-                    className="size-16 shrink-0 rounded-xl object-cover sm:size-20"
-                  />
-                )}
-
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-sm font-bold sm:text-base">{activeSpot.name}</h2>
-                  <p className="mt-0.5 break-words text-xs text-stone-600">
-                    {activeSpot.address || formatRegion(activeSpot)}
-                  </p>
-
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleEatplClick(activeSpot)}
-                      className="rounded-full bg-[#1b3b2b] px-3 py-1.5 text-xs font-semibold text-white"
-                    >
-                      잇플 가게 링크 ↗
-                    </button>
-
-                    {location && (
-                      <a
-                        href={nearbyUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-full border border-[#1b3b2b]/30 px-3 py-1.5 text-xs font-semibold text-[#1b3b2b]"
-                      >
-                        이 트리 주변 맛집 찾기 ↗
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </aside>
-            );
-          })()}
+          <NaverMap
+            sdkStatus={sdkStatus}
+            spots={filteredSpots}
+            activeSpot={activeSpot}
+            focusRequest={focusRequest}
+            onSelectSpot={selectSpot}
+          />
+          {activeSpot && <SpotDetailCard spot={activeSpot} onEatpl={openEatpl} />}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-4 bg-gradient-to-t from-black/25 to-transparent md:inset-y-0 md:left-auto md:right-0 md:h-auto md:w-4 md:bg-gradient-to-l"
           />
         </section>
 
-        {/* 오른쪽(PC) / 하단(모바일): 트리 사진 큐레이션 그리드 */}
-        <section
-          className="tree-scroll flex-1 h-[58vh] md:h-full md:min-w-0 overflow-y-auto p-4 md:p-5 bg-cover bg-center shadow-[inset_0_8px_12px_-9px_rgba(0,0,0,0.45)] md:shadow-[inset_10px_0_14px_-10px_rgba(0,0,0,0.45)]"
-          style={{ backgroundImage: "url('/red_bg.png')" }}
-        >
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="트리 스팟 이름이나 주소를 검색해보세요!"
-            aria-label="트리 스팟 검색"
-            className="w-full mb-3 px-4 py-2.5 rounded-full bg-[#f8f6f0]/95 text-stone-900 placeholder-stone-500 text-sm border border-stone-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#c8a96e]"
-          />
-
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold text-[#f4efe6]">
-              엄선된 크리스마스 트리 스팟 <span className="text-[#e6d5b8] font-bold">{filteredSpots.length}곳</span>
-              <span className="hidden sm:inline text-[#f4efe6]/70 ml-2">· 사진을 누르면 지도에 표시됩니다</span>
-            </p>
-          </div>
-
-          {loading ? (
-            <div className="grid grid-cols-2 lg:grid-cols-2 gap-3.5">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div key={n} className="aspect-[3/4] rounded-2xl bg-stone-200 animate-pulse" />
-              ))}
-            </div>
-          ) : filteredSpots.length === 0 ? (
-            <div className="h-60 flex flex-col items-center justify-center text-[#f4efe6]/80 text-sm">
-              조건에 맞는 트리 스팟이 없습니다.
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3.5 pb-8 2xl:grid-cols-3">
-              {filteredSpots.map((spot) => (
-                <article
-                  key={spot.id}
-                  onClick={() => handleCardClick(spot)}
-                  className={`relative aspect-[3/4] min-w-0 overflow-hidden rounded-2xl border-2 border-white bg-stone-800 shadow-[0_3px_10px_rgba(43,33,21,0.24)] transition-shadow ${
-                    activeSpot?.id === spot.id
-                      ? 'ring-2 ring-[#b28c4e]'
-                      : 'hover:shadow-lg'
-                  }`}
-                >
-                  {spot.image_url && (
-                    <img
-                      src={spot.image_url}
-                      alt={spot.name}
-                      loading="lazy"
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                  )}
-
-                  <button
-                    type="button"
-                    aria-label={`${spot.name} 지도에서 보기`}
-                    className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
-                  />
-
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/65 to-transparent px-3 pb-3 pt-10 text-white">
-                    <h2 className="truncate text-sm font-bold sm:text-base">
-                      {spot.name}
-                    </h2>
-                    <p className="mt-1 truncate text-[11px] text-white/85">
-                      {spot.address || formatRegion(spot)}
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        handleEatplClick(spot);
-                      }}
-                      className="pointer-events-auto mt-2 rounded-full border border-white/50 bg-black/25 px-2.5 py-1 text-[11px] hover:bg-white/20"
-                    >
-                      잇플 보기 ↗
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
+        {/* 왼쪽(PC) / 하단(모바일): 트리 사진첩 */}
+        <SpotPanel
+          spots={filteredSpots}
+          loading={loading}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          activeSpotId={activeSpot?.id}
+          onSelectSpot={selectSpot}
+          onEatpl={openEatpl}
+        />
       </main>
     </div>
   );

@@ -13,7 +13,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="ko">
-      <body className="bg-[#f8f6f0] text-stone-900 antialiased">
+      <body className="bg-page text-stone-900 antialiased">
         {children}
       </body>
     </html>

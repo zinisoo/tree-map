@@ -10,28 +10,51 @@
   font-display: swap;
 }
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+/*
+ * 디자인 토큰 — 색상·반경·그림자 값은 여기 한 곳에서만 정의한다.
+ * `@theme static`이라 모든 값이 항상 :root CSS 변수로 출력되고(var(--color-panel)),
+ * Tailwind 유틸리티로도 쓸 수 있다(bg-panel, text-text-on-dark, rounded-card 등).
+ */
+@theme static {
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-}
+  --font-display: "Cloud Sofa", sans-serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  /* 브랜드 토큰 (리뉴얼 기준) */
+  --color-panel: #4A151B;        /* 왼쪽 패널 배경 */
+  --color-header: #1D3326;       /* 헤더 */
+  --color-accent: #E5C07B;       /* 골드: 선택/강조/배지 */
+  --color-surface: #FBF6EE;      /* 크림: 검색창, 하단 카드 */
+  --color-primary: #8E2430;      /* 주 버튼 */
+  --color-text-on-dark: #FFF8EC;
+
+  --radius-card: 14px;
+  --radius-sheet: 20px;
+
+  /* 현재 화면이 쓰는 기존 값 (이후 Phase에서 위 브랜드 토큰으로 교체) */
+  --color-pine: #1b3b2b;
+  --color-pine-raised: #264e3a;
+  --color-cream: #f4efe6;
+  --color-parchment: #e6d5b8;
+  --color-gold: #c8a96e;
+  --color-gold-deep: #b28c4e;
+  --color-page: #f8f6f0;
+  --color-line: #d6d3d1;          /* 정보창 테두리 */
+  --color-text-muted: #57534e;    /* 정보창 주소 */
+
+  --shadow-spot-card: 0 3px 10px rgba(43, 33, 21, 0.24);
+  --shadow-info-window: 0 2px 8px rgba(0, 0, 0, 0.18);
+  --shadow-list-top: inset 0 8px 12px -9px rgba(0, 0, 0, 0.45);
+  --shadow-list-side: inset 10px 0 14px -10px rgba(0, 0, 0, 0.45);
+
+  /* 지도 */
+  --size-map-pin: 42px;
+  --size-sleigh: 96px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: "Pretendard Variable", sans-serif;}
+  background: var(--color-page);
+  font-family: var(--font-sans);
+}
 
 /* 트리 목록용 얇은 스크롤바 */
 .tree-scroll::-webkit-scrollbar {
@@ -41,53 +64,113 @@ body {
   background: transparent;
 }
 .tree-scroll::-webkit-scrollbar-thumb {
-  background: rgba(27, 59, 43, 0.25);
+  background: color-mix(in srgb, var(--color-pine) 25%, transparent);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 .tree-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(27, 59, 43, 0.5);
+  background: color-mix(in srgb, var(--color-pine) 50%, transparent);
   background-clip: padding-box;
 }
 /* Firefox */
 @supports not selector(::-webkit-scrollbar) {
   .tree-scroll {
     scrollbar-width: thin;
-    scrollbar-color: rgba(27, 59, 43, 0.25) transparent;
+    scrollbar-color: color-mix(in srgb, var(--color-pine) 25%, transparent) transparent;
   }
 }
 
-.santa-flight {
-  position: relative;
-  height: 40px;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.santa-sleigh {
+/* 헤더를 가로지르는 산타 썰매 */
+.tree-map-sleigh {
   position: absolute;
-  top: 5px;
+  top: 50%;
+  width: var(--size-sleigh);
   left: 100%;
-  width: 96px;
-  height: auto;
-  max-width: none;
-  image-rendering: pixelated;
-  animation: santa-cross 28s linear infinite;
+  animation: tree-map-fly 40s linear infinite;
 }
 
-@keyframes santa-cross {
-  0%   { left: 100%; transform: translateY(0); }
-  7%   { left: 75%;  transform: translateY(-4px); }
-  14%  { left: 50%;  transform: translateY(2px); }
-  21%  { left: 25%;  transform: translateY(-4px); }
-  28.57%, 100% { left: -100px; transform: translateY(0); }
+@keyframes tree-map-fly {
+  0% { left: 100%; transform: translateY(-50%); }
+  22.5% { left: 50%; transform: translateY(calc(-50% - 3px)); }
+  45%, 100% { left: calc(-1 * var(--size-sleigh)); transform: translateY(-50%); }
+}
+
+.sleigh-frame-one,
+.sleigh-frame-two {
+  display: block;
+  width: 100%;
+}
+
+.sleigh-frame-two {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sleigh-frame-one {
+    animation: sleigh-step 0.36s step-end infinite;
+  }
+
+  .sleigh-frame-two {
+    animation: sleigh-step 0.36s step-end infinite reverse;
+  }
+}
+
+@keyframes sleigh-step {
+  0% { opacity: 1; }
+  50%, 100% { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .santa-sleigh {
+  .tree-map-sleigh {
     animation: none;
     left: auto;
     right: 8px;
+    transform: translateY(-50%);
   }
+}
+
+/* 지도 정보창(말풍선) — lib/infoWindow.js 가 만드는 DOM */
+.info-window {
+  position: relative;
+  padding: 10px 14px;
+  min-width: 190px;
+  font-family: var(--font-sans);
+  background: #fff;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  box-shadow: var(--shadow-info-window);
+  margin-bottom: 10px;
+}
+.info-window__hat {
+  position: absolute;
+  right: -14px;
+  top: -20px;
+  width: 40px;
+  transform: rotate(25deg);
+  pointer-events: none;
+  user-select: none;
+}
+.info-window__arrow {
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border-right: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+  transform: translateX(-50%) rotate(45deg);
+}
+.info-window__name {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--color-pine);
+}
+.info-window__address {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin-top: 3px;
 }
