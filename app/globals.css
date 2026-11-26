@@ -91,3 +91,15 @@ body {
     right: 8px;
   }
 }
+.tree-map-header {
+  position: relative;
+}
+
+.tree-map-header::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 14px;
+  background: url("/header-snow.png") repeat-x left bottom / auto 100%;
+  pointer-events: none;
+}

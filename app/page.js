@@ -234,8 +234,7 @@ export default function TreeMapPage() {
       )}
 
       {/* 상단 다크 그린 헤더 */}
-      <header className="relative overflow-hidden bg-[#1b3b2b] text-[#f4efe6] px-4 py-3 shadow-md z-20 shrink-0">
-        <div
+      <header className="tree-map-header relative overflow-hidden bg-[#1b3b2b] text-[#f4efe6] px-4 py-3 shadow-md z-20 shrink-0">        <div
           aria-hidden="true"
           style={{ position: 'absolute', inset: 0, zIndex: 0, overflow: 'hidden', pointerEvents: 'none' }}
         >
@@ -324,6 +323,8 @@ export default function TreeMapPage() {
             const location = [city, district].filter(Boolean).join(' ');
             const params = new URLSearchParams({ location, keyword: '동네' });
             const nearbyUrl = `https://web.paybooc.ai/place/eatpl-home/search?${params}`;
+            const category = String(activeSpot.category ?? '').trim();
+            const categoryIcon = /카페|cafe/i.test(category) ? 'cafe' : /식당|음식점|restaurant/i.test(category) ? 'restaurant' : null;
 
             return (
               <aside className="absolute inset-x-3 bottom-8 z-20 mx-auto flex max-w-xl gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-stone-900 shadow-lg sm:p-4">
@@ -348,7 +349,20 @@ export default function TreeMapPage() {
                 )}
 
                 <div className="min-w-0 flex-1 pr-6">
-                  <h2 className="text-sm font-bold sm:text-base">{activeSpot.name}</h2>
+                  <h2 className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
+                    <span className="min-w-0 break-words">{activeSpot.name}</span>
+                    {categoryIcon && (
+                      <span role="img" aria-label={categoryIcon === 'cafe' ? '카페' : '식당'} className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1b3b2b] text-white">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          {categoryIcon === 'cafe' ? (
+                            <path d="M5 5h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V5Zm12 1h2a2 2 0 0 1 0 4h-2M3 18h18" />
+                          ) : (
+                            <path d="M4 4v6a3 3 0 0 0 6 0V4M7 4v16m10 0v-7m0 0c-2 0-3-2-3-4s1-5 3-5 3 3 3 5-1 4-3 4Z" />
+                          )}
+                        </svg>
+                      </span>
+                    )}
+                  </h2>
                   <p className="mt-0.5 break-words text-xs text-stone-600">
                     {activeSpot.address || formatRegion(activeSpot)}
                   </p>
