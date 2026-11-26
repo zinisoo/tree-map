@@ -399,7 +399,7 @@ export default function TreeMapPage() {
 
         {/* 오른쪽(PC) / 하단(모바일): 트리 사진 큐레이션 그리드 */}
         <section
-          className="tree-scroll flex-1 h-[58vh] md:h-full md:min-w-0 overflow-y-auto p-4 md:p-5 bg-cover bg-center shadow-[inset_0_8px_12px_-9px_rgba(0,0,0,0.45)] md:shadow-[inset_10px_0_14px_-10px_rgba(0,0,0,0.45)]"
+          className="tree-scroll flex-1 h-[58vh] md:h-full md:min-w-0 overflow-y-auto p-4 md:p-5 xl:p-6 bg-cover bg-center shadow-[inset_0_8px_12px_-9px_rgba(0,0,0,0.45)] md:shadow-[inset_10px_0_14px_-10px_rgba(0,0,0,0.45)]"
           style={{ backgroundImage: "url('/red_bg.png')" }}
         >
           <div className="relative mb-3">
@@ -453,7 +453,7 @@ export default function TreeMapPage() {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-2 lg:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-3 xl:gap-[18px]">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div key={n} className="aspect-[4/5] rounded-2xl bg-stone-200 animate-pulse" />
               ))}
@@ -463,7 +463,7 @@ export default function TreeMapPage() {
               조건에 맞는 트리 스팟이 없습니다.
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3.5 pb-8 2xl:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3.5 pb-8 xl:grid-cols-3 xl:gap-[18px]">
               {filteredSpots.map((spot) => (
                 <article
                   key={spot.id}
