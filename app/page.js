@@ -298,39 +298,17 @@ export default function TreeMapPage() {
         <div className="relative z-10 max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
           {/* 로고 */}
           <h1
-            className="shrink-0 text-2xl font-normal text-[#e6d5b8]"
+            className="flex shrink-0 items-center gap-2 text-2xl font-normal text-[#e6d5b8]"
             style={{ fontFamily: '"Cloud Sofa", sans-serif' }}
           >
             TREE MAP
+            <img
+              src="/title_icon.png"
+              alt=""
+              aria-hidden="true"
+              className="h-10 w-10 object-contain -translate-x-2"
+            />
           </h1>
-          {/* 시 / 구 드롭다운 + 검색창 영역 */}
-          <div className="ml-auto flex flex-wrap sm:flex-nowrap items-center justify-end gap-2">
-            <select
-              value={selectedCity}
-              onChange={(e) => handleCityChange(e.target.value)}
-              aria-label="시/도 선택"
-              className="px-3.5 py-2 rounded-full bg-[#264e3a] text-[#f4efe6] border border-[#c8a96e]/40 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#c8a96e] cursor-pointer"
-            >
-              {cityOptions.map((city) => (
-                <option key={city} value={city} className="bg-[#1b3b2b] text-[#f4efe6]">
-                  {city === '전체' ? '전체 시/도' : city}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={selectedDistrict}
-              onChange={(e) => setSelectedDistrict(e.target.value)}
-              aria-label="구/군 선택"
-              className="px-3.5 py-2 rounded-full bg-[#264e3a] text-[#f4efe6] border border-[#c8a96e]/40 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#c8a96e] cursor-pointer"
-            >
-              {districtOptions.map((district) => (
-                <option key={district} value={district} className="bg-[#1b3b2b] text-[#f4efe6]">
-                  {district === '전체' ? '전체 구/군' : district}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
       </header>
 
@@ -348,16 +326,28 @@ export default function TreeMapPage() {
             const nearbyUrl = `https://web.paybooc.ai/place/eatpl-home/search?${params}`;
 
             return (
-              <aside className="absolute inset-x-3 bottom-8 z-20 mx-auto flex max-w-xl gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-stone-900 shadow-lg sm:p-4">                
+              <aside className="absolute inset-x-3 bottom-8 z-20 mx-auto flex max-w-xl gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-stone-900 shadow-lg sm:p-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSpot(null);
+                    infoWindowRef.current?.close();
+                  }}
+                  aria-label="닫기"
+                  className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full text-lg leading-none text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-[#1b3b2b]"
+                >
+                  ×
+                </button>
+
                 {activeSpot.image_url && (
                   <img
                     src={activeSpot.image_url}
                     alt={`${activeSpot.name} 트리 사진`}
-                    className="size-16 shrink-0 rounded-xl object-cover sm:size-20"
+                    className="size-[3.6rem] shrink-0 rounded-xl object-cover sm:size-[4.5rem]"
                   />
                 )}
 
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 pr-6">
                   <h2 className="text-sm font-bold sm:text-base">{activeSpot.name}</h2>
                   <p className="mt-0.5 break-words text-xs text-stone-600">
                     {activeSpot.address || formatRegion(activeSpot)}
@@ -369,7 +359,7 @@ export default function TreeMapPage() {
                       onClick={() => handleEatplClick(activeSpot)}
                       className="rounded-full bg-[#1b3b2b] px-3 py-1.5 text-xs font-semibold text-white"
                     >
-                      잇플 가게 링크 ↗
+                      매장정보
                     </button>
 
                     {location && (
@@ -398,18 +388,52 @@ export default function TreeMapPage() {
           className="tree-scroll flex-1 h-[58vh] md:h-full md:min-w-0 overflow-y-auto p-4 md:p-5 bg-cover bg-center shadow-[inset_0_8px_12px_-9px_rgba(0,0,0,0.45)] md:shadow-[inset_10px_0_14px_-10px_rgba(0,0,0,0.45)]"
           style={{ backgroundImage: "url('/red_bg.png')" }}
         >
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="트리 스팟 이름이나 주소를 검색해보세요!"
-            aria-label="트리 스팟 검색"
-            className="w-full mb-3 px-4 py-2.5 rounded-full bg-[#f8f6f0]/95 text-stone-900 placeholder-stone-500 text-sm border border-stone-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#c8a96e]"
-          />
+          <div className="relative mb-3">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="트리 스팟 이름이나 주소를 검색해보세요!"
+              aria-label="트리 스팟 검색"
+              className="w-full px-4 py-2.5 pr-11 rounded-full bg-[#f8f6f0]/95 text-stone-900 placeholder-stone-500 text-sm border border-stone-300 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#c8a96e]"
+            />
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-500">
+              <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.8" />
+              <path d="m15.5 15.5 4.2 4.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </div>
+
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <select
+              value={selectedCity}
+              onChange={(e) => handleCityChange(e.target.value)}
+              aria-label="시/도 선택"
+              className="px-3.5 py-2 rounded-full bg-[#fffbe8]/20 text-[#f4efe6] border border-[#c8a96e]/40 text-xs sm:text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c8a96e] cursor-pointer"
+            >
+              {cityOptions.map((city) => (
+                <option key={city} value={city} className="bg-[#fffbe8] text-stone-900">
+                  {city === '전체' ? '전체 시/도' : city}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={selectedDistrict}
+              onChange={(e) => setSelectedDistrict(e.target.value)}
+              aria-label="구/군 선택"
+              className="px-3.5 py-2 rounded-full bg-[#fffbe8]/20 text-[#f4efe6] border border-[#c8a96e]/40 text-xs sm:text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c8a96e] cursor-pointer"
+            >
+              {districtOptions.map((district) => (
+                <option key={district} value={district} className="bg-[#fffbe8] text-stone-900">
+                  {district === '전체' ? '전체 시/구/군' : district}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold text-[#f4efe6]">
-              엄선된 크리스마스 트리 스팟 <span className="text-[#e6d5b8] font-bold">{filteredSpots.length}곳</span>
+              크리스마스 트리 스팟 <span className="text-[#e6d5b8] font-bold">{filteredSpots.length}곳</span>
               <span className="hidden sm:inline text-[#f4efe6]/70 ml-2">· 사진을 누르면 지도에 표시됩니다</span>
             </p>
           </div>
@@ -417,7 +441,7 @@ export default function TreeMapPage() {
           {loading ? (
             <div className="grid grid-cols-2 lg:grid-cols-2 gap-3.5">
               {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div key={n} className="aspect-[3/4] rounded-2xl bg-stone-200 animate-pulse" />
+                <div key={n} className="aspect-[4/5] rounded-2xl bg-stone-200 animate-pulse" />
               ))}
             </div>
           ) : filteredSpots.length === 0 ? (
@@ -430,7 +454,7 @@ export default function TreeMapPage() {
                 <article
                   key={spot.id}
                   onClick={() => handleCardClick(spot)}
-                  className={`relative aspect-[3/4] min-w-0 overflow-hidden rounded-2xl border-2 border-white bg-stone-800 shadow-[0_3px_10px_rgba(43,33,21,0.24)] transition-shadow ${
+                  className={`relative aspect-[4/5] min-w-0 overflow-hidden rounded-2xl bg-stone-800 shadow-[0_3px_10px_rgba(43,33,21,0.24)] transition-shadow ${
                     activeSpot?.id === spot.id
                       ? 'ring-2 ring-[#b28c4e]'
                       : 'hover:shadow-lg'
@@ -459,16 +483,6 @@ export default function TreeMapPage() {
                       {spot.address || formatRegion(spot)}
                     </p>
 
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        handleEatplClick(spot);
-                      }}
-                      className="pointer-events-auto mt-2 rounded-full border border-white/50 bg-black/25 px-2.5 py-1 text-[11px] hover:bg-white/20"
-                    >
-                      잇플 보기 ↗
-                    </button>
                   </div>
                 </article>
               ))}
