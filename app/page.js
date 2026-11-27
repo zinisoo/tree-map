@@ -316,7 +316,13 @@ export default function TreeMapPage() {
         {/* 왼쪽(PC) / 상단(모바일): 카카오 지도 영역 */}
         <section className="relative w-full h-[42vh] md:h-full md:w-3/5 border-b md:border-b-0 md:border-r border-stone-300 shrink-0">
           <div ref={mapContainerRef} className="w-full h-full" />
-
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-5 hidden w-3 md:block"
+            style={{
+              background: 'linear-gradient(to right, rgba(0, 0, 0, 0.25), transparent)',
+            }}
+          />
           {activeSpot && (() => {
             const city = activeSpot.city?.trim().replace(/특별자치시$|특별시$|광역시$/, '');
             const district = activeSpot.district?.trim();
