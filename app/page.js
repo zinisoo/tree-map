@@ -106,9 +106,9 @@ export default function TreeMapPage() {
     const bounds = new maps.LatLngBounds();
     const icon = {
       url: '/tree-pin.png',
-      size: new maps.Size(42, 42),
-      scaledSize: new maps.Size(42, 42),
-      anchor: new maps.Point(21, 42),
+      size: new maps.Size(100, 100),
+      scaledSize: new maps.Size(36, 50),
+      anchor: new maps.Point(18 , 50),
     };
 
     async function showSpots() {
@@ -186,7 +186,7 @@ export default function TreeMapPage() {
       const hat = document.createElement('img');
       hat.src = '/santa-hat.png';
       hat.alt = '';
-      hat.style.cssText = 'position:absolute;right:-14px;top:-20px;width:40px;transform:rotate(25deg);pointer-events:none;user-select:none';
+      hat.style.cssText = 'position:absolute;right:-15px;top:-20px;width:40px;transform:rotate(-10deg);pointer-events:none;user-select:none';
       const arrow = document.createElement('div');
       arrow.style.cssText = 'position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:#fff;border-right:1px solid #d6d3d1;border-bottom:1px solid #d6d3d1;transform:translateX(-50%) rotate(45deg)';
       const name = document.createElement('div');
