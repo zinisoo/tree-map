@@ -13,7 +13,9 @@ export default function TreeMapPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSpot, setActiveSpot] = useState(null);
   const [mobilePopup, setMobilePopup] = useState(null);
-  const [photosExpanded, setPhotosExpanded] = useState(false);
+  // 모바일 사진 목록 패널 높이 단계: 0 = 접힘(핸들만), 1 = 기본, 2 = 펼침
+  const [panelLevel, setPanelLevel] = useState(1);
+  const photosExpanded = panelLevel === 2;
   
   const naverClientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
   const [sdkStatus, setSdkStatus] = useState('loading');
@@ -260,7 +262,7 @@ export default function TreeMapPage() {
     // 모바일에서 목록을 펼친 상태면 접어서 지도가 잘 보이게 하고,
     // 지도 영역 크기가 바뀐 뒤에 트리 위치로 이동
     // (패널이 접히는 애니메이션이 끝난 뒤 이동)
-    setPhotosExpanded(false);
+    setPanelLevel(1);
     setTimeout(() => focusSpotOnMap(spot), 360);
   }
 
@@ -494,7 +496,7 @@ export default function TreeMapPage() {
         <section
           ref={photoPanelRef}
           className={`relative z-30 -mt-4 flex min-h-0 shrink-0 flex-col overflow-hidden rounded-t-2xl bg-cover bg-center md:mt-0 md:h-full md:min-w-0 md:flex-1 md:rounded-none md:transition-none ${
-            photosExpanded ? 'h-[82%]' : 'h-[58%]'
+            ['h-50', 'h-[58%]', 'h-[82%]'][panelLevel]
           } ${dragHeight === null ? 'transition-[height] duration-[350ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none' : ''}`}
           style={{
             backgroundImage: "url('/red_bg.png')",
@@ -503,8 +505,8 @@ export default function TreeMapPage() {
         >
       <button
         type="button"
-        aria-label={photosExpanded ? '트리 사진 목록 접기' : '트리 사진 목록 펼치기'}
-        aria-expanded={photosExpanded}
+        aria-label={panelLevel === 1 ? '트리 사진 목록 펼치기' : panelLevel === 2 ? '트리 사진 목록 줄이기' : '트리 사진 목록 열기'}
+        aria-expanded={panelLevel > 0}
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0) return;
           handleStartY.current = event.clientY;
@@ -519,7 +521,7 @@ export default function TreeMapPage() {
           // 드래그하는 동안 손가락을 따라 패널 높이가 바뀜
           const parentHeight = photoPanelRef.current?.parentElement?.offsetHeight ?? 0;
           const next = dragStartHeightRef.current - distance;
-          setDragHeight(Math.min(parentHeight * 0.9, Math.max(parentHeight * 0.4, next)));
+          setDragHeight(Math.min(parentHeight * 0.9, Math.max(64, next)));
         }}
         onPointerUp={(event) => {
           if (!event.isPrimary || handleStartY.current === null) return;
@@ -528,16 +530,17 @@ export default function TreeMapPage() {
           handleStartY.current = null;
           setDragHeight(null);
 
-          if (distance < -24) setPhotosExpanded(true);
-          else if (distance > 24) setPhotosExpanded(false);
-          else setPhotosExpanded((expanded) => !expanded);
+          // 위로 끌면 한 단계 위로, 아래로 끌면 한 단계 아래로
+          if (distance < -24) setPanelLevel((level) => Math.min(2, level + 1));
+          else if (distance > 24) setPanelLevel((level) => Math.max(0, level - 1));
+          else setPanelLevel((level) => (level === 1 ? 2 : 1));
         }}
         onPointerCancel={() => {
           handleStartY.current = null;
           setDragHeight(null);
         }}
         onClick={(event) => {
-          if (event.detail === 0) setPhotosExpanded((expanded) => !expanded);
+          if (event.detail === 0) setPanelLevel((level) => (level === 1 ? 2 : 1));
         }}
         className="flex h-8 w-full shrink-0 touch-none items-center justify-center md:hidden"      >
         <span aria-hidden="true" className="h-1 w-10 rounded-full bg-white/70" />
