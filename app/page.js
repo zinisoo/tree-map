@@ -1,6 +1,7 @@
 'use client';
 
 import Script from 'next/script';
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -11,7 +12,9 @@ export default function TreeMapPage() {
   const [selectedDistrict, setSelectedDistrict] = useState('전체');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSpot, setActiveSpot] = useState(null);
-
+  const [mobilePopup, setMobilePopup] = useState(null);
+  const [photosExpanded, setPhotosExpanded] = useState(false);
+  
   const naverClientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
   const [sdkStatus, setSdkStatus] = useState('loading');
   const geocodeCacheRef = useRef(new Map());
@@ -19,6 +22,9 @@ export default function TreeMapPage() {
   const mapInstanceRef = useRef(null);
   const markersRef = useRef([]);
   const infoWindowRef = useRef(null);
+  const infoResizeObserverRef = useRef(null);
+  const handleStartY = useRef(null);
+  const hasLoadedMarkersRef = useRef(false);
 
   // 시(city)와 구(district)를 합쳐서 지역 라벨로 반환
   function formatRegion(spot) {
@@ -80,6 +86,74 @@ export default function TreeMapPage() {
     return matchesCity && matchesDistrict && matchesQuery;
   }), [spots, selectedCity, selectedDistrict, searchQuery]);
 
+  function focusSpotOnMap(spot, customPos, customMarker) {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    const found = markersRef.current.find((m) => m.spotId === spot.id);
+    const pos = customPos || found?.position;
+    const marker = customMarker || found?.marker;
+
+    if (!pos) return;
+
+    setActiveSpot(spot);
+    if (window.innerWidth < 768) {
+      const projection = map.getProjection();
+      const pin = projection.fromCoordToOffset(pos);
+      const center = projection.fromOffsetToCoord(
+        new window.naver.maps.Point(pin.x, pin.y - 50)
+      );
+
+      map.setCenter(center);
+    } else {
+      map.panTo(pos);
+    }
+    if (marker && infoWindowRef.current) {
+      const content = document.createElement('div');
+      content.style.cssText = 'position:relative;padding:10px 14px;min-width:190px;font-family:sans-serif;background:#fff;border:1px solid #d6d3d1;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.18);margin-bottom:10px ';
+      if (window.innerWidth < 768) {
+        content.style.marginBottom = '10px';
+      }
+      const hat = document.createElement('img');
+      hat.src = '/santa-hat.png';
+      hat.alt = '';
+      hat.style.cssText = 'position:absolute;right:-15px;top:-20px;width:40px;transform:rotate(-10deg);pointer-events:none;user-select:none';
+      const arrow = document.createElement('div');
+      arrow.style.cssText = 'position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:#fff;border-right:1px solid #d6d3d1;border-bottom:1px solid #d6d3d1;transform:translateX(-50%) rotate(45deg)';
+      const name = document.createElement('div');
+      name.style.cssText = 'font-weight:700;font-size:14px;color:#1b3b2b';
+      name.textContent = spot.name ?? '';
+      const address = document.createElement('div');
+      address.style.cssText = 'font-size:11px;color:#57534e;margin-top:3px';
+      address.textContent = spot.address ?? '';
+      name.className = 'hidden md:block';
+      address.className = 'hidden md:block';
+      const mobileContent = document.createElement('div');
+      mobileContent.className = 'md:hidden w-[min(240px,68vw)]';
+      content.append(name, address, mobileContent, arrow, hat);
+      setMobilePopup(mobileContent);
+      infoWindowRef.current.setContent(content);
+
+      infoWindowRef.current.open(map, marker);
+
+      // 모바일 내용은 React 포털로 나중에 채워져서 박스가 아래로 늘어나며 핀을 가림.
+      // 크기가 바뀌면 다시 열어 핀 위에 위치를 다시 계산하게 함
+      infoResizeObserverRef.current?.disconnect();
+      const infoWindow = infoWindowRef.current;
+      let lastHeight = content.offsetHeight;
+      const observer = new ResizeObserver(() => {
+        const height = content.offsetHeight;
+        if (height === lastHeight || !content.isConnected) return;
+        lastHeight = height;
+        infoWindow.open(map, marker);
+      });
+      observer.observe(content);
+      infoResizeObserverRef.current = observer;
+    } else {
+      setMobilePopup(null);
+    }
+  }
+
   useEffect(() => {
     if (sdkStatus !== 'ready' || !mapContainerRef.current) return;
     const maps = window.naver?.maps;
@@ -88,8 +162,8 @@ export default function TreeMapPage() {
     if (!mapInstanceRef.current) {
       const styleId = process.env.NEXT_PUBLIC_NAVER_MAP_STYLE_ID;
       mapInstanceRef.current = new maps.Map(mapContainerRef.current, {
-        center: new maps.LatLng(37.5519, 126.9918),
-        zoom: 12,
+        center: new maps.LatLng(37.5512, 126.9883),
+        zoom: 11,
         ...(styleId ? { gl: true, customStyleId: styleId } : {}),
       });
       infoWindowRef.current = new maps.InfoWindow({
@@ -146,8 +220,17 @@ export default function TreeMapPage() {
         markers.push({ spotId: spot.id, marker, position, listener });
       }
       markersRef.current = markers;
-      if (markers.length > 1) map.fitBounds(bounds);
-      else if (markers.length === 1) {
+
+      if (markers.length === 0) return;
+
+      if (!hasLoadedMarkersRef.current) {
+        hasLoadedMarkersRef.current = true;
+        return;
+      }
+
+      if (markers.length > 1) {
+        map.fitBounds(bounds);
+      } else {
         map.setCenter(markers[0].position);
         map.setZoom(15);
       }
@@ -165,45 +248,18 @@ export default function TreeMapPage() {
     };
   }, [sdkStatus, filteredSpots]);
 
-
-
-  function focusSpotOnMap(spot, customPos, customMarker) {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-
-    const found = markersRef.current.find((m) => m.spotId === spot.id);
-    const pos = customPos || found?.position;
-    const marker = customMarker || found?.marker;
-
-    if (!pos) return;
-
-    setActiveSpot(spot);
-    map.panTo(pos);
-
-    if (marker && infoWindowRef.current) {
-      const content = document.createElement('div');
-      content.style.cssText = 'position:relative;padding:10px 14px;min-width:190px;font-family:sans-serif;background:#fff;border:1px solid #d6d3d1;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.18);margin-bottom:10px';
-      const hat = document.createElement('img');
-      hat.src = '/santa-hat.png';
-      hat.alt = '';
-      hat.style.cssText = 'position:absolute;right:-15px;top:-20px;width:40px;transform:rotate(-10deg);pointer-events:none;user-select:none';
-      const arrow = document.createElement('div');
-      arrow.style.cssText = 'position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:#fff;border-right:1px solid #d6d3d1;border-bottom:1px solid #d6d3d1;transform:translateX(-50%) rotate(45deg)';
-      const name = document.createElement('div');
-      name.style.cssText = 'font-weight:700;font-size:14px;color:#1b3b2b';
-      name.textContent = spot.name ?? '';
-      const address = document.createElement('div');
-      address.style.cssText = 'font-size:11px;color:#57534e;margin-top:3px';
-      address.textContent = spot.address ?? '';
-      content.append(name, address, arrow, hat);
-      infoWindowRef.current.setContent(content);
-
-      infoWindowRef.current.open(map, marker);
-    }
-  }
-
   function handleCardClick(spot) {
-    focusSpotOnMap(spot);
+    if (!photosExpanded) {
+      focusSpotOnMap(spot);
+      return;
+    }
+
+    // 모바일에서 목록을 펼친 상태면 접어서 지도가 잘 보이게 하고,
+    // 지도 영역 크기가 바뀐 뒤에 트리 위치로 이동
+    setPhotosExpanded(false);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => focusSpotOnMap(spot));
+    });
   }
 
   async function handleEatplClick(spot) {
@@ -234,7 +290,8 @@ export default function TreeMapPage() {
       )}
 
       {/* 상단 다크 그린 헤더 */}
-      <header className="tree-map-header relative overflow-hidden bg-[#1b3b2b] text-[#f4efe6] px-4 py-3 shadow-md z-20 shrink-0">        <div
+      <header className="tree-map-header relative overflow-hidden bg-[#1b3b2b] text-[#f4efe6] px-4 py-1.5 md:py-3 shadow-md z-20 shrink-0">
+        <div
           aria-hidden="true"
           style={{ position: 'absolute', inset: 0, zIndex: 0, overflow: 'hidden', pointerEvents: 'none' }}
         >
@@ -297,7 +354,7 @@ export default function TreeMapPage() {
         <div className="relative z-10 max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
           {/* 로고 */}
           <h1
-            className="flex shrink-0 items-center gap-2 text-2xl font-normal text-[#e6d5b8]"
+            className="flex shrink-0 items-center gap-1.5 text-xl md:gap-2 md:text-2xl font-normal text-[#e6d5b8]"
             style={{ fontFamily: '"Cloud Sofa", sans-serif' }}
           >
             TREE MAP
@@ -305,7 +362,7 @@ export default function TreeMapPage() {
               src="/title_icon.png"
               alt=""
               aria-hidden="true"
-              className="h-10 w-10 object-contain -translate-x-2"
+              className="h-8 w-8 md:h-10 md:w-10 object-contain -translate-x-2"
             />
           </h1>
         </div>
@@ -314,7 +371,7 @@ export default function TreeMapPage() {
       {/* 메인 반응형 컨텐츠 영역 */}
       <main className="flex-1 flex flex-col md:flex-row-reverse overflow-hidden">
         {/* 왼쪽(PC) / 상단(모바일): 카카오 지도 영역 */}
-        <section className="relative w-full h-[42vh] md:h-full md:w-3/5 border-b md:border-b-0 md:border-r border-stone-300 shrink-0">
+        <section className="relative w-full min-h-0 flex-1 md:flex-none md:h-full md:w-3/5 border-b md:border-b-0 md:border-r border-stone-300 shrink-0">
           <div ref={mapContainerRef} className="w-full h-full" />
           <div
             aria-hidden="true"
@@ -332,69 +389,97 @@ export default function TreeMapPage() {
             const category = String(activeSpot.category ?? '').trim();
             const categoryIcon = /카페|cafe/i.test(category) ? 'cafe' : /식당|음식점|restaurant/i.test(category) ? 'restaurant' : null;
 
-            return (
-              <aside className="absolute inset-x-3 bottom-8 z-20 mx-auto flex max-w-xl gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-stone-900 shadow-lg sm:p-4">
+            const details = (
+              <>
+              <h2 className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
+                <span className="min-w-0 break-words">{activeSpot.name}</span>
+                {categoryIcon && (
+                  <span role="img" aria-label={categoryIcon === 'cafe' ? '카페' : '식당'} className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1b3b2b] text-white">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      {categoryIcon === 'cafe' ? (
+                        <path d="M5 5h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V5Zm12 1h2a2 2 0 0 1 0 4h-2M3 18h18" />
+                      ) : (
+                        <path d="M4 4v6a3 3 0 0 0 6 0V4M7 4v16m10 0v-7m0 0c-2 0-3-2-3-4s1-5 3-5 3 3 3 5-1 4-3 4Z" />
+                      )}
+                    </svg>
+                  </span>
+                )}
+              </h2>
+              <p className="mt-0.5 break-words text-xs text-stone-600">
+                {activeSpot.address || formatRegion(activeSpot)}
+              </p>
+
+              <div className="mt-2 flex flex-wrap gap-2">
+              {activeSpot.eatpl_url?.trim() && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveSpot(null);
-                    infoWindowRef.current?.close();
-                  }}
-                  aria-label="닫기"
-                  className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full text-lg leading-none text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-[#1b3b2b]"
+                  onClick={() => handleEatplClick(activeSpot)}
+                  className="rounded-full bg-[#1b3b2b] whitespace-nowrap px-2 md:px-3 py-1.5 text-xs font-semibold text-white"
                 >
-                  ×
+                  매장정보
                 </button>
+              )}
 
-                {activeSpot.image_url && (
-                  <img
-                    src={activeSpot.image_url}
-                    alt={`${activeSpot.name} 트리 사진`}
-                    className="size-[3.6rem] shrink-0 rounded-xl object-cover sm:size-[4.5rem]"
-                  />
+                {location && (
+                  <a
+                    href={nearbyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-full border border-[#1b3b2b]/30 whitespace-nowrap px-2 md:px-3 py-1.5 text-xs font-semibold text-[#1b3b2b]"
+                  >
+                    이 트리 주변 맛집 찾기 ↗
+                  </a>
                 )}
+              </div>
+              </>
+            );
 
-                <div className="min-w-0 flex-1 pr-6">
-                  <h2 className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
-                    <span className="min-w-0 break-words">{activeSpot.name}</span>
-                    {categoryIcon && (
-                      <span role="img" aria-label={categoryIcon === 'cafe' ? '카페' : '식당'} className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1b3b2b] text-white">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          {categoryIcon === 'cafe' ? (
-                            <path d="M5 5h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5V5Zm12 1h2a2 2 0 0 1 0 4h-2M3 18h18" />
-                          ) : (
-                            <path d="M4 4v6a3 3 0 0 0 6 0V4M7 4v16m10 0v-7m0 0c-2 0-3-2-3-4s1-5 3-5 3 3 3 5-1 4-3 4Z" />
-                          )}
-                        </svg>
-                      </span>
-                    )}
-                  </h2>
-                  <p className="mt-0.5 break-words text-xs text-stone-600">
-                    {activeSpot.address || formatRegion(activeSpot)}
-                  </p>
-
-                  <div className="mt-2 flex flex-wrap gap-2">
+            return (
+              <>
+                {mobilePopup && createPortal(
+                  <div className="relative text-stone-900">
                     <button
                       type="button"
-                      onClick={() => handleEatplClick(activeSpot)}
-                      className="rounded-full bg-[#1b3b2b] px-3 py-1.5 text-xs font-semibold text-white"
+                      aria-label="닫기"
+                      className="absolute -right-1 -top-1 size-6 rounded-full text-stone-500"
+                      onClick={() => {
+                        setActiveSpot(null);
+                        setMobilePopup(null);
+                        infoWindowRef.current?.close();
+                      }}
                     >
-                      매장정보
+                      ×
                     </button>
-
-                    {location && (
-                      <a
-                        href={nearbyUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-full border border-[#1b3b2b]/30 px-3 py-1.5 text-xs font-semibold text-[#1b3b2b]"
-                      >
-                        이 트리 주변 맛집 찾기 ↗
-                      </a>
-                    )}
+                    <div className="pr-5">{details}</div>
+                  </div>,
+                  mobilePopup
+                )}
+                <aside className={`absolute inset-x-3 bottom-8 z-20 mx-auto ${mobilePopup ? 'hidden md:flex' : 'flex'} max-w-xl gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-stone-900 shadow-lg sm:p-4`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSpot(null);
+                      infoWindowRef.current?.close();
+                    }}
+                    aria-label="닫기"
+                    className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full text-lg leading-none text-stone-500 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-[#1b3b2b]"
+                  >
+                    ×
+                  </button>
+  
+                  {activeSpot.image_url && (
+                    <img
+                      src={activeSpot.image_url}
+                      alt={`${activeSpot.name} 트리 사진`}
+                      className="size-[3.6rem] shrink-0 rounded-xl object-cover sm:size-[4.5rem]"
+                    />
+                  )}
+  
+                  <div className="min-w-0 flex-1 pr-6">
+                    {details}
                   </div>
-                </div>
-              </aside>
+                </aside>
+              </>
             );
           })()}
           <div
@@ -405,9 +490,41 @@ export default function TreeMapPage() {
 
         {/* 오른쪽(PC) / 하단(모바일): 트리 사진 큐레이션 그리드 */}
         <section
-          className="tree-scroll flex-1 h-[58vh] md:h-full md:min-w-0 overflow-y-auto p-4 md:p-5 xl:p-6 bg-cover bg-center shadow-[inset_0_8px_12px_-9px_rgba(0,0,0,0.45)] md:shadow-[inset_10px_0_14px_-10px_rgba(0,0,0,0.45)]"
+          className={`relative z-30 -mt-4 flex min-h-0 shrink-0 flex-col overflow-hidden rounded-t-2xl bg-cover bg-center md:mt-0 md:h-full md:min-w-0 md:flex-1 md:rounded-none ${
+            photosExpanded ? 'h-[82%]' : 'h-[58%]'
+          }`}
           style={{ backgroundImage: "url('/red_bg.png')" }}
         >
+      <button
+        type="button"
+        aria-label={photosExpanded ? '트리 사진 목록 접기' : '트리 사진 목록 펼치기'}
+        aria-expanded={photosExpanded}
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          handleStartY.current = event.clientY;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerUp={(event) => {
+          if (!event.isPrimary || handleStartY.current === null) return;
+
+          const distance = event.clientY - handleStartY.current;
+          handleStartY.current = null;
+
+          if (distance < -24) setPhotosExpanded(true);
+          else if (distance > 24) setPhotosExpanded(false);
+          else setPhotosExpanded((expanded) => !expanded);
+        }}
+        onPointerCancel={() => {
+          handleStartY.current = null;
+        }}
+        onClick={(event) => {
+          if (event.detail === 0) setPhotosExpanded((expanded) => !expanded);
+        }}
+        className="flex h-8 w-full shrink-0 touch-none items-center justify-center md:hidden"      >
+        <span aria-hidden="true" className="h-1 w-10 rounded-full bg-white/70" />
+      </button>
+        
+        <div className="tree-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 md:p-5 xl:p-6">
           <div className="relative mb-3">
             <input
               type="search"
@@ -508,8 +625,10 @@ export default function TreeMapPage() {
               ))}
             </div>
           )}
+          </div>
         </section>
       </main>
     </div>
   );
 }
+
