@@ -24,6 +24,9 @@ export default function TreeMapPage() {
   const infoWindowRef = useRef(null);
   const infoResizeObserverRef = useRef(null);
   const handleStartY = useRef(null);
+  const dragStartHeightRef = useRef(0);
+  const photoPanelRef = useRef(null);
+  const [dragHeight, setDragHeight] = useState(null);
   const hasLoadedMarkersRef = useRef(false);
 
   // 시(city)와 구(district)를 합쳐서 지역 라벨로 반환
@@ -256,10 +259,9 @@ export default function TreeMapPage() {
 
     // 모바일에서 목록을 펼친 상태면 접어서 지도가 잘 보이게 하고,
     // 지도 영역 크기가 바뀐 뒤에 트리 위치로 이동
+    // (패널이 접히는 애니메이션이 끝난 뒤 이동)
     setPhotosExpanded(false);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => focusSpotOnMap(spot));
-    });
+    setTimeout(() => focusSpotOnMap(spot), 360);
   }
 
   async function handleEatplClick(spot) {
@@ -490,10 +492,14 @@ export default function TreeMapPage() {
 
         {/* 오른쪽(PC) / 하단(모바일): 트리 사진 큐레이션 그리드 */}
         <section
-          className={`relative z-30 -mt-4 flex min-h-0 shrink-0 flex-col overflow-hidden rounded-t-2xl bg-cover bg-center md:mt-0 md:h-full md:min-w-0 md:flex-1 md:rounded-none ${
+          ref={photoPanelRef}
+          className={`relative z-30 -mt-4 flex min-h-0 shrink-0 flex-col overflow-hidden rounded-t-2xl bg-cover bg-center md:mt-0 md:h-full md:min-w-0 md:flex-1 md:rounded-none md:transition-none ${
             photosExpanded ? 'h-[82%]' : 'h-[58%]'
-          }`}
-          style={{ backgroundImage: "url('/red_bg.png')" }}
+          } ${dragHeight === null ? 'transition-[height] duration-[350ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none' : ''}`}
+          style={{
+            backgroundImage: "url('/red_bg.png')",
+            ...(dragHeight !== null ? { height: `${dragHeight}px` } : {}),
+          }}
         >
       <button
         type="button"
@@ -502,13 +508,25 @@ export default function TreeMapPage() {
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0) return;
           handleStartY.current = event.clientY;
+          dragStartHeightRef.current = photoPanelRef.current?.offsetHeight ?? 0;
           event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (!event.isPrimary || handleStartY.current === null) return;
+          const distance = event.clientY - handleStartY.current;
+          if (dragHeight === null && Math.abs(distance) < 4) return;
+
+          // 드래그하는 동안 손가락을 따라 패널 높이가 바뀜
+          const parentHeight = photoPanelRef.current?.parentElement?.offsetHeight ?? 0;
+          const next = dragStartHeightRef.current - distance;
+          setDragHeight(Math.min(parentHeight * 0.9, Math.max(parentHeight * 0.4, next)));
         }}
         onPointerUp={(event) => {
           if (!event.isPrimary || handleStartY.current === null) return;
 
           const distance = event.clientY - handleStartY.current;
           handleStartY.current = null;
+          setDragHeight(null);
 
           if (distance < -24) setPhotosExpanded(true);
           else if (distance > 24) setPhotosExpanded(false);
@@ -516,6 +534,7 @@ export default function TreeMapPage() {
         }}
         onPointerCancel={() => {
           handleStartY.current = null;
+          setDragHeight(null);
         }}
         onClick={(event) => {
           if (event.detail === 0) setPhotosExpanded((expanded) => !expanded);
