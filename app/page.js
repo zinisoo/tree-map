@@ -273,8 +273,7 @@ export default function TreeMapPage() {
       .insert([{ spot_id: spot.id, device_type: isMobile ? 'mobile' : 'pc' }])
       .then(() => {});
 
-    window.open(spot.eatpl_url || 'https://web.paybooc.ai', '_blank', 'noopener,noreferrer');
-  }
+    window.open(spot.eatpl_url || 'https://web.paybooc.ai', '_blank', 'noopener');  }
 
   return (
     <div className="flex flex-col h-screen overflow-hidden">
@@ -428,7 +427,8 @@ export default function TreeMapPage() {
                   <a
                     href={nearbyUrl}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
+                    referrerPolicy="strict-origin-when-cross-origin" 
                     className="rounded-full border border-[#1b3b2b]/30 whitespace-nowrap px-2 md:px-3 py-1.5 text-xs font-semibold text-[#1b3b2b]"
                   >
                     이 트리 주변 맛집 찾기 ↗
