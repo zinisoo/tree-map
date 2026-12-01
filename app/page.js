@@ -5,10 +5,6 @@ import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-// 인앱 웹뷰는 새 창을 열 때 유입 경로(Referer)를 잃기 쉬움
-const IN_APP_UA = /KAKAOTALK|Instagram|FBAN|FBAV|NAVER\(inapp|Line\//i;
-const isInApp = () => typeof navigator !== 'undefined' && IN_APP_UA.test(navigator.userAgent);
-
 export default function TreeMapPage() {
   const [spots, setSpots] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -39,19 +35,6 @@ export default function TreeMapPage() {
   function formatRegion(spot) {
     return [spot.city, spot.district].filter(Boolean).join(' ');
   }
-
-  // 인앱 브라우저로 들어오면 외부 브라우저로 다시 열기 (카톡: 전 기기, 그 외: 안드로이드만 가능)
-  useEffect(() => {
-    if (!isInApp() || sessionStorage.getItem('escapedInApp')) return;
-    sessionStorage.setItem('escapedInApp', '1');
-    const ua = navigator.userAgent;
-    const url = location.href;
-    if (/KAKAOTALK/i.test(ua)) {
-      location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
-    } else if (/Android/i.test(ua)) {
-      location.href = `intent://${url.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
-    }
-  }, []);
 
   // 1. Supabase에서 승인된 트리 스팟 불러오기
   useEffect(() => {
@@ -290,11 +273,7 @@ export default function TreeMapPage() {
       .insert([{ spot_id: spot.id, device_type: isMobile ? 'mobile' : 'pc' }])
       .then(() => {});
 
-    const url = spot.eatpl_url || 'https://web.paybooc.ai';
-    // 인앱에 남아 있으면 같은 창으로 이동해 Referer 유지
-    if (isInApp()) location.href = url;
-    else window.open(url, '_blank', 'noopener');
-  }
+    window.open(spot.eatpl_url || 'https://web.paybooc.ai', '_blank', 'noopener');  }
 
   return (
     <div className="flex flex-col h-screen overflow-hidden">
@@ -455,6 +434,9 @@ export default function TreeMapPage() {
                     이 트리 주변 맛집 찾기 ↗
                   </a>
                 )}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="ml-auto text-[10px] text-stone-400">eat.pl 잇플 · BC카드 결제 데이터 기반</span>
+                </div>
               </div>
               </>
             );
