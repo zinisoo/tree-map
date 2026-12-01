@@ -455,7 +455,7 @@ export default function TreeMapPage() {
                     이 트리 주변 맛집 찾기 ↗
                   </a>
                 )}
-                <span className="ml-auto text-[10px] text-stone-400">eat.pl 잇플 · BC카드 결제 데이터 기반</span>
+                <span className="basis-full text-[10px] text-stone-400 md:basis-auto md:ml-auto">eat.pl 잇플 · BC카드 결제 데이터 기반</span>
               </div>
               </>
             );
