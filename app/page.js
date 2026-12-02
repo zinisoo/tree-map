@@ -16,6 +16,7 @@ export default function TreeMapPage() {
   const [selectedDistrict, setSelectedDistrict] = useState('전체');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSpot, setActiveSpot] = useState(null);
+  const [eatplUrl, setEatplUrl] = useState(null);
   const [mobilePopup, setMobilePopup] = useState(null);
   // 모바일 사진 목록 패널 높이 단계: 0 = 접힘(핸들만), 1 = 기본, 2 = 펼침
   const [panelLevel, setPanelLevel] = useState(1);
@@ -52,6 +53,24 @@ export default function TreeMapPage() {
       location.href = `intent://${url.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
     }
   }, []);
+
+  // 스팟을 고르면 잇플 스킬로 매장 상세 URL 조회 (클릭 전에 받아둬야 팝업 차단 안 됨)
+  useEffect(() => {
+    setEatplUrl(null);
+    if (!activeSpot?.name) return;
+    let active = true;
+    const params = new URLSearchParams({
+      name: activeSpot.name,
+      address: activeSpot.address ?? '',
+      city: activeSpot.city ?? '',
+      district: activeSpot.district ?? '',
+    });
+    fetch(`/api/eatpl?${params}`)
+      .then((res) => res.json())
+      .then((data) => { if (active) setEatplUrl(data.merUrl); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [activeSpot]);
 
   // 1. Supabase에서 승인된 트리 스팟 불러오기
   useEffect(() => {
@@ -283,14 +302,13 @@ export default function TreeMapPage() {
     setTimeout(() => focusSpotOnMap(spot), 360);
   }
 
-  async function handleEatplClick(spot) {
+  async function handleEatplClick(spot, url) {
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
     supabase
       .from('eatpl_clicks')
       .insert([{ spot_id: spot.id, device_type: isMobile ? 'mobile' : 'pc' }])
       .then(() => {});
 
-    const url = spot.eatpl_url || 'https://web.paybooc.ai';
     // 인앱에 남아 있으면 같은 창으로 이동해 Referer 유지
     if (isInApp()) location.href = url;
     else window.open(url, '_blank', 'noopener');
@@ -434,10 +452,10 @@ export default function TreeMapPage() {
               </p>
 
               <div className="mt-2 flex flex-wrap items-center gap-2">
-              {activeSpot.eatpl_url?.trim() && (
+              {(eatplUrl || activeSpot.eatpl_url?.trim()) && (
                 <button
                   type="button"
-                  onClick={() => handleEatplClick(activeSpot)}
+                  onClick={() => handleEatplClick(activeSpot, eatplUrl || activeSpot.eatpl_url)}
                   className="rounded-full bg-[#1b3b2b] whitespace-nowrap px-2 md:px-3 py-1.5 text-xs font-semibold text-white"
                 >
                   매장정보
