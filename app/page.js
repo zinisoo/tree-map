@@ -6,8 +6,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
 // 인앱 웹뷰는 새 창을 열 때 유입 경로(Referer)를 잃기 쉬움
-const IN_APP_UA = /KAKAOTALK|Instagram|FBAN|FBAV|NAVER\(inapp|Line\//i;
-const isInApp = () => typeof navigator !== 'undefined' && IN_APP_UA.test(navigator.userAgent);
+// 알려진 앱 + 안드로이드 웹뷰(; wv)) + Safari 표기가 없는 iOS 웹뷰(에브리타임·스레드 등)
+const IN_APP_UA = /KAKAOTALK|Instagram|FBAN|FBAV|NAVER\(inapp|Line\/|; wv\)/i;
+const IOS_WEBVIEW_UA = /(iPhone|iPad).*AppleWebKit(?!.*Safari)/i;
+const isInApp = () =>
+  typeof navigator !== 'undefined' &&
+  (IN_APP_UA.test(navigator.userAgent) || IOS_WEBVIEW_UA.test(navigator.userAgent));
 
 export default function TreeMapPage() {
   const [spots, setSpots] = useState([]);
@@ -17,6 +21,9 @@ export default function TreeMapPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSpot, setActiveSpot] = useState(null);
   const [eatplUrl, setEatplUrl] = useState(null);
+  // 인앱이면 매장정보를 같은 창으로 열어 Referer 유지 (서버 렌더와 어긋나지 않게 마운트 후 판별)
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => setInApp(isInApp()), []);
   const [mobilePopup, setMobilePopup] = useState(null);
   // 모바일 사진 목록 패널 높이 단계: 0 = 접힘(핸들만), 1 = 기본, 2 = 펼침
   const [panelLevel, setPanelLevel] = useState(1);
@@ -302,16 +309,14 @@ export default function TreeMapPage() {
     setTimeout(() => focusSpotOnMap(spot), 360);
   }
 
-  async function handleEatplClick(spot, url) {
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  // 클릭 기록만 남기고 이동은 <a> 링크가 처리 (로컬 테스트는 기록 안 함)
+  function logEatplClick(spot) {
+    if (location.hostname === 'localhost') return;
+    const isMobile = window.innerWidth < 768;
     supabase
       .from('eatpl_clicks')
       .insert([{ spot_id: spot.id, device_type: isMobile ? 'mobile' : 'pc' }])
       .then(() => {});
-
-    // 인앱에 남아 있으면 같은 창으로 이동해 Referer 유지
-    if (isInApp()) location.href = url;
-    else window.open(url, '_blank', 'noopener');
   }
 
   return (
@@ -453,13 +458,16 @@ export default function TreeMapPage() {
 
               <div className="mt-2 flex flex-wrap items-center gap-2">
               {(eatplUrl || activeSpot.eatpl_url?.trim()) && (
-                <button
-                  type="button"
-                  onClick={() => handleEatplClick(activeSpot, eatplUrl || activeSpot.eatpl_url)}
+                <a
+                  href={eatplUrl || activeSpot.eatpl_url}
+                  target={inApp ? '_self' : '_blank'}
+                  rel="noopener"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  onClick={() => logEatplClick(activeSpot)}
                   className="rounded-full bg-[#1b3b2b] whitespace-nowrap px-2 md:px-3 py-1.5 text-xs font-semibold text-white"
                 >
                   매장정보
-                </button>
+                </a>
               )}
 
                 {location && (
